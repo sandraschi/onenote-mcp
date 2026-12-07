@@ -92,3 +92,7 @@ cua-reports/
 
 # generated per build from the Tauri CLI template + fleet patch (the vendored fleet copies are committed)
 native/windows/installer.template.nsi
+
+# editor and agent backup files
+*.bak-*
+*.bak_*
