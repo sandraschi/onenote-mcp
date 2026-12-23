@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- The installed app's backend port is now 11304 (was 11250, which the fleet registry reserves for
+  pinokio-mcp). Registered as `onenote-mcp-native`. The browser sign-in returns to
+  `http://localhost:11304/api/auth/callback`; if Microsoft rejects it, add that address to your app
+  registration. Installed copies keep 11250 until a new installer is built.
+
 ## [1.3.0] - 2026-10-07
 
 ### Added

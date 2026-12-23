@@ -1117,7 +1117,7 @@ _auth_code_flows: dict[str, dict[str, Any]] = {}
 
 
 def _redirect_uri() -> str:
-    """Where Microsoft sends the browser back: THIS process's own port (dev 10907, installed app 11250).
+    """Where Microsoft sends the browser back: THIS process's own port (dev 10907, installed app 11304).
 
     A hardcoded dev port made browser sign-in fail in the installed app, whose backend listens elsewhere.
     ``ONENOTE_REDIRECT_URI`` overrides. Loopback redirects ignore the port in the Entra registration.

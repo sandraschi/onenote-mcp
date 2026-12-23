@@ -13,7 +13,7 @@ pub struct BackendProcess(pub Mutex<Option<Child>>);
 
 // -- PER-REPO: Customize these constants --
 const BACKEND_NAME: &str = "onenote-mcp-backend.exe";
-const BACKEND_PORT: u16 = 11250; // dedicated operator port (onenote-mcp-native in WEBAPP_PORTS.md); dev backend stays 10907
+const BACKEND_PORT: u16 = 11304; // dedicated operator port (onenote-mcp-native in WEBAPP_PORTS.md); dev backend stays 10907
 const BACKEND_TAG: &str = "onenote-mcp-backend-x86_64-pc-windows-msvc.exe";
 const ENV_PORT: &str = "PORT";
 const ENV_HOST: &str = "HOST";

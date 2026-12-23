@@ -40,7 +40,7 @@ def test_redirect_uri_follows_the_backend_port(monkeypatch):
     for name in ("PORT", "ONENOTE_PORT", "MCP_PORT"):
         monkeypatch.delenv(name, raising=False)
     assert server._redirect_uri() == "http://localhost:10907/api/auth/callback"
-    monkeypatch.setenv("PORT", "11250")  # what the Tauri shell passes
-    assert server._redirect_uri() == "http://localhost:11250/api/auth/callback"
+    monkeypatch.setenv("PORT", "11304")  # what the Tauri shell passes
+    assert server._redirect_uri() == "http://localhost:11304/api/auth/callback"
     monkeypatch.setenv("ONENOTE_REDIRECT_URI", "http://localhost:1/x")
     assert server._redirect_uri() == "http://localhost:1/x"
