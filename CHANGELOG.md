@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+- The installed app starts on a PC without the Visual C++ runtime (BUG-139).
+- Closing the installed app stops its whole server (BUG-136).
+- On start, the installed app no longer opens PowerShell windows, and it reports a port that another
+  program holds instead of connecting to that program.
+
 ### Changed
 - The installed app's backend port is now 11304 (was 11250, which the fleet registry reserves for
   pinokio-mcp). Registered as `onenote-mcp-native`. The browser sign-in returns to

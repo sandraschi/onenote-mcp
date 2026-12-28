@@ -1,5 +1,6 @@
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
@@ -98,58 +99,32 @@ pub fn materialize_backend(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(clean)
 }
 
-fn free_port(port: u16) {
+/// Stops stale backends by image name, then waits up to 10 s for the port.
+/// Never kills by port: the holder can be an unrelated program (TAURI_PRODUCTION_PITFALLS 15).
+/// Returns false if the port is still taken.
+fn free_port(port: u16, stale_images: &[&str]) -> bool {
     #[cfg(windows)]
     {
-        // Image-scoped kills only (TAURI_PRODUCTION_PITFALLS section 14/15). Never kill whichever
-        // PID happens to own the port (Docker wslrelay, NSSM services), and never kill ourselves:
-        // this shell IS onenote-mcp-native.exe, so a stale-instance kill must exclude our own PID.
-        // (A name-only kill here made the installed app terminate itself ~7s after launch.)
-        let me = std::process::id();
-        let img_kill = format!(
-            "Stop-Process -Name 'onenote-mcp-backend' -Force -ErrorAction SilentlyContinue; \
-             Get-Process -Name 'onenote-mcp-native' -ErrorAction SilentlyContinue \
-             | Where-Object {{ $_.Id -ne {me} }} \
-             | Stop-Process -Force -ErrorAction SilentlyContinue; \
-             taskkill /F /IM onenote-mcp-backend.exe /T 2>$null"
-        );
-        let _ = Command::new("powershell.exe")
-            .args(["-NoProfile", "-Command", &img_kill])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-
-        let poll_script = format!(
-            "if (Get-NetTCPConnection -State Listen -LocalPort {port} -ErrorAction SilentlyContinue) {{ 1 }} else {{ 0 }}"
-        );
-        for i in 0..10 {
-            let output = Command::new("powershell.exe")
-                .args(["-NoProfile", "-Command", &poll_script])
-                .stdout(Stdio::piped())
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        // The filter spares this process, should an image name ever match the shell itself.
+        let not_me = format!("PID ne {}", std::process::id());
+        for image in stale_images {
+            let _ = Command::new("taskkill.exe")
+                .args(["/F", "/T", "/FI", &not_me, "/IM", image])
+                .stdout(Stdio::null())
                 .stderr(Stdio::null())
-                .output();
-            let occupied = output
-                .ok()
-                .and_then(|o| {
-                    String::from_utf8(o.stdout)
-                        .ok()
-                        .and_then(|s| s.trim().parse::<u32>().ok())
-                })
-                .unwrap_or(1);
-            if occupied == 0 {
-                return;
-            }
-            if i == 5 {
-                // Re-run the image-scoped kill: the first pass may have missed a slow-dying child.
-                let _ = Command::new("powershell.exe")
-                    .args(["-NoProfile", "-Command", &img_kill])
-                    .status();
-            }
-            thread::sleep(Duration::from_secs(1));
+                .creation_flags(CREATE_NO_WINDOW)
+                .status();
         }
-        // Still occupied by something that is not ours: leave it alone. The health check in
-        // spawn_backend reports "not reachable" to the UI instead of us killing an unknown PID.
     }
+    for _ in 0..20 {
+        if TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(500));
+    }
+    false
 }
 
 /// Stops the backend with its whole process tree: the PyInstaller onefile exe is only a
@@ -174,7 +149,11 @@ pub fn stop_managed_child(state: &BackendProcess) {
 
 pub fn spawn_backend(app: AppHandle, state: &BackendProcess) -> Result<String, String> {
     stop_managed_child(state);
-    free_port(BACKEND_PORT);
+    if !free_port(BACKEND_PORT, &[BACKEND_NAME, BACKEND_TAG, "onenote-mcp-native.exe"]) {
+        let msg = format!("Port {BACKEND_PORT} is in use by another program; backend not started");
+        log_line(&app, &msg);
+        return Err(msg);
+    }
 
     let backend_path = materialize_backend(&app)?;
     let workdir = app
@@ -269,5 +248,38 @@ fn watch_backend_stream<R: std::io::Read + Send + 'static>(stream: R, app: AppHa
             ready = true;
             let _ = app.emit("backend-status", "ready");
         }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn free_port_reports_a_port_held_by_another_program_and_spares_it() {
+        // The holder is this test process: if free_port killed by port, the test would die.
+        let holder = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = holder.local_addr().unwrap().port();
+        assert!(!free_port(port, &["onenote-mcp-test-no-such.exe"]));
+    }
+
+    #[test]
+    fn free_port_stops_a_stale_backend() {
+        let image = "onenote-mcp-test-stale.exe";
+        let exe = std::env::temp_dir().join(image);
+        fs::copy(r"C:\Windows\System32\PING.EXE", &exe).unwrap();
+        let mut stale = Command::new(&exe)
+            .args(["-n", "60", "127.0.0.1"])
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let port = TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap().port();
+        let freed = free_port(port, &[image]);
+        let stopped = stale.try_wait().unwrap().is_some();
+        let _ = stale.kill();
+        let _ = stale.wait();
+        let _ = fs::remove_file(&exe);
+        assert!(freed);
+        assert!(stopped);
     }
 }
