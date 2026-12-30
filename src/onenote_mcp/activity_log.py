@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 import time
 import uuid
 from collections import deque
@@ -12,25 +13,40 @@ from typing import Any
 logger = logging.getLogger("onenote_mcp.activity_log")
 
 
+def _id_time(entry_id: str) -> float:
+    """Entry ids look like '<unix seconds>.<micros>.<rand>'; return the full timestamp."""
+    sec, _, rest = entry_id.partition(".")
+    micros = rest.partition(".")[0]
+    return float(f"{sec}.{micros or 0}")
+
+
 class ActivityLog:
     """Bounded in-memory ring buffer of log entries."""
 
     def __init__(self, max_entries: int = 2000):
         self.max_entries = max_entries
         self._entries: deque[dict[str, Any]] = deque(maxlen=max_entries)
+        self._lock = threading.Lock()
+        self._last_micros = 0
 
     def add(self, level: str, kind: str, detail: str, meta: dict | None = None) -> str:
-        entry_id = f"{time.time():.6f}.{uuid.uuid4().hex[:6]}"
-        self._entries.append(
-            {
-                "id": entry_id,
-                "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()),
-                "level": level.upper(),
-                "kind": kind,
-                "detail": detail,
-                "meta": meta or {},
-            }
-        )
+        with self._lock:
+            # The Windows clock can return the same time twice; bump by 1 us so ids
+            # stay strictly increasing and after_id polling never skips an entry.
+            micros = max(int(time.time() * 1_000_000), self._last_micros + 1)
+            self._last_micros = micros
+            sec, frac = divmod(micros, 1_000_000)
+            entry_id = f"{sec}.{frac:06d}.{uuid.uuid4().hex[:6]}"
+            self._entries.append(
+                {
+                    "id": entry_id,
+                    "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()),
+                    "level": level.upper(),
+                    "kind": kind,
+                    "detail": detail,
+                    "meta": meta or {},
+                }
+            )
         return entry_id
 
     def info(self, kind: str, detail: str, **meta: Any) -> str:
@@ -55,9 +71,9 @@ class ActivityLog:
         entries = list(self._entries)
         if after_id:
             try:
-                at = float(after_id.split(".")[0])
-                entries = [e for e in entries if float(e["id"].split(".")[0]) > at]
-            except (TypeError, ValueError):
+                at = _id_time(after_id)
+                entries = [e for e in entries if _id_time(e["id"]) > at]
+            except ValueError:
                 logger.warning("Ignoring malformed after_id=%r; returning unfiltered entries", after_id)
         if level:
             levels = {"DEBUG": 0, "INFO": 1, "WARNING": 2, "ERROR": 3}

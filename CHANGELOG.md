@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Fixed
+- Polling `/api/logs` with `after_id` no longer skips entries written in the same second.
 - The installed app starts on a PC without the Visual C++ runtime (BUG-139).
 - Closing the installed app stops its whole server (BUG-136).
 - On start, the installed app no longer opens PowerShell windows, and it reports a port that another
