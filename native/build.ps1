@@ -18,7 +18,7 @@ foreach ($dir in $frontendDirs) {
         & "$env:USERPROFILE\.bun\bin\bun.exe" install --frozen-lockfile
 
         Write-Host "  tsc --noEmit..." -ForegroundColor Gray
-        $tscOut = npx tsc --noEmit 2>&1
+        $tscOut = & "$env:USERPROFILE\.bun\bin\bun.exe" x tsc --noEmit 2>&1
         $tscExit = $LASTEXITCODE
         if ($tscExit -ne 0) {
             Write-Host "  TypeScript compilation FAILED - fix errors before building NSIS" -ForegroundColor Red

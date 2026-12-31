@@ -1,5 +1,26 @@
 # BUILD_LOG — onenote-mcp
 
+## 2026-12-31 - v1.3.0 rebuilt (local, not released)
+
+Built from main after 1.3.0 and installed on Goliath. It still says 1.3.0, but it is not the
+installer on GitHub.
+
+| Problem | Fix |
+|---------|-----|
+| `npx tsc` in `native/build.ps1` downloaded the unrelated `tsc` package and failed: npx does not find the `.exe` launchers that `bun install` writes. | `bun x tsc`. |
+
+Checked on the installed app: backend 1.3.0 on 127.0.0.1:11304 with 26 tools, 12 pages opened over
+DevTools. The only errors were `/api/notebooks` and `/api/recent` answering 500, because no Microsoft
+account is signed in. Closing the window left no process after about 1 s, repeated several times. No
+`VCRUNTIME140.dll` in the shell. Not run: the CUA script, uninstall, a clean PC, a Microsoft sign-in.
+
+Notes:
+- An installer started from inside the Claude desktop app writes to that app's private copy of
+  `%LOCALAPPDATA%`. Install from a normal terminal.
+- To close the app in a test, find the window by its class `Tauri Window`.
+  `Process.MainWindowHandle` sometimes returns tao's internal `Tao Thread Event Target` window;
+  closing that one breaks the event loop and looks like an app that will not close.
+
 ## 2026-10-06 — v1.1.0 NSIS build (PASS after 2 fixes)
 
 Installer: `native/target/release/bundle/nsis/OneNote MCP_1.1.0_x64-setup.exe` (34.16 MiB),
