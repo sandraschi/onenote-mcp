@@ -4,6 +4,7 @@
 
 ### Fixed
 - Polling `/api/logs` with `after_id` no longer skips entries written in the same second.
+- Live view on the Logs page no longer repeats old rows. New rows appear on top, and none are lost when many arrive at once.
 - The installed app starts on a PC without the Visual C++ runtime (BUG-139).
 - Closing the installed app stops its whole server (BUG-136).
 - On start, the installed app no longer opens PowerShell windows, and it reports a port that another
